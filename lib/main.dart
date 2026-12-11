@@ -140,7 +140,7 @@ class _CyberHomePageState extends State<CyberHomePage> {
   bool _checkingIp = false;
 
   static final RegExp _linkRe = RegExp(
-    r"(?:vless|vmess|ss|trojan|https?)://[^\s<>\"'\u200c\u200f]+",
+    "(?:vless|vmess|ss|trojan|https?)://[^\\s<>\"'\\u200c\\u200f]+",
     caseSensitive: false,
   );
 
