@@ -9,7 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_v2ray: ^1.0.10
+  flutter_v2ray: any
   qr_flutter: ^4.1.0
   shared_preferences: ^2.3.2
 
