@@ -1,0 +1,17 @@
+name: v2ray_cyber_android
+description: V2Ray Lite Cyber Core - Android Client
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_v2ray: ^1.0.10
+  qr_flutter: ^4.1.0
+  shared_preferences: ^2.3.2
+
+flutter:
+  uses-material-design: true
