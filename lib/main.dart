@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_v2ray/flutter_v2ray.dart';
@@ -47,6 +48,120 @@ class ServerItem {
       );
 }
 
+class LiquidGlass extends StatefulWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final Color? tint;
+  final Color? borderColor;
+  final Color? activeGlowColor;
+  final double blur;
+  final VoidCallback? onTap;
+  final double pressScale;
+
+  const LiquidGlass({
+    super.key,
+    required this.child,
+    this.radius = 20,
+    this.padding = const EdgeInsets.all(12),
+    this.tint,
+    this.borderColor,
+    this.activeGlowColor,
+    this.blur = 18,
+    this.onTap,
+    this.pressScale = 0.94,
+  });
+
+  @override
+  State<LiquidGlass> createState() => _LiquidGlassState();
+}
+
+class _LiquidGlassState extends State<LiquidGlass> {
+  bool _pressed = false;
+
+  void _setPressed(bool v) {
+    if (_pressed == v) return;
+    setState(() => _pressed = v);
+    if (v) HapticFeedback.lightImpact();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseTint = widget.tint ?? (isDark ? Colors.white.withValues(alpha: 0.09) : Colors.white.withValues(alpha: 0.58));
+    final glow = widget.activeGlowColor ?? const Color(0xFF22D3EE);
+    final bColor = _pressed
+        ? glow.withValues(alpha: 0.95)
+        : (widget.borderColor ?? (isDark ? Colors.white.withValues(alpha: 0.24) : Colors.white.withValues(alpha: 0.88)));
+
+    final gradColors = _pressed
+        ? [
+            Colors.black.withValues(alpha: isDark ? 0.28 : 0.08),
+            glow.withValues(alpha: isDark ? 0.28 : 0.22),
+          ]
+        : [
+            baseTint.withValues(alpha: (baseTint.a * 1.4).clamp(0.0, 1.0)),
+            baseTint.withValues(alpha: (baseTint.a * 0.6).clamp(0.0, 1.0)),
+          ];
+
+    final content = AnimatedContainer(
+      duration: const Duration(milliseconds: 130),
+      curve: Curves.easeOutCubic,
+      transformAlignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.0015)
+        ..translate(0.0, _pressed ? 2.5 : 0.0)
+        ..rotateX(_pressed ? 0.04 : 0.0)
+        ..scale(_pressed ? widget.pressScale : 1.0),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(widget.radius),
+        boxShadow: _pressed
+            ? [
+                BoxShadow(color: glow.withValues(alpha: 0.45), blurRadius: 22, spreadRadius: 1),
+                BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 4, offset: const Offset(0, 1)),
+              ]
+            : [
+                BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.10), blurRadius: 18, offset: const Offset(0, 8)),
+                BoxShadow(color: glow.withValues(alpha: 0.10), blurRadius: 12, offset: const Offset(0, -1)),
+              ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: widget.blur, sigmaY: widget.blur),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 130),
+            padding: widget.padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradColors,
+              ),
+              border: Border.all(color: bColor, width: _pressed ? 1.8 : 1.2),
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+
+    if (widget.onTap == null) return content;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) {
+        _setPressed(false);
+        widget.onTap?.call();
+      },
+      onTapCancel: () => _setPressed(false),
+      child: content,
+    );
+  }
+}
+
 class CyberVpnApp extends StatefulWidget {
   const CyberVpnApp({super.key});
 
@@ -55,7 +170,7 @@ class CyberVpnApp extends StatefulWidget {
 }
 
 class _CyberVpnAppState extends State<CyberVpnApp> {
-  String _themeMode = 'dark'; // dark, light, system
+  String _themeMode = 'dark';
   String _lang = 'fa';
   double _fontScale = 1.0;
 
@@ -83,14 +198,13 @@ class _CyberVpnAppState extends State<CyberVpnApp> {
         useMaterial3: true,
         brightness: Brightness.light,
         colorSchemeSeed: const Color(0xFF0284C7),
-        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
+        scaffoldBackgroundColor: const Color(0xFFE2EEFA),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
         colorSchemeSeed: const Color(0xFF22D3EE),
-        scaffoldBackgroundColor: const Color(0xFF0B0E14),
-        cardColor: const Color(0xFF121722),
+        scaffoldBackgroundColor: const Color(0xFF060913),
       ),
       builder: (ctx, child) => MediaQuery(
         data: MediaQuery.of(ctx).copyWith(textScaler: TextScaler.linear(_fontScale)),
@@ -134,7 +248,7 @@ class _CyberHomePageState extends State<CyberHomePage> {
   List<ServerItem> _servers = [];
   String _activeGroup = 'All';
   int? _selectedIndex;
-  String _countryText = 'COUNTRY: Not Connected';
+  String _countryText = 'Not Connected';
   int? _cleanPct;
   int? _livePing;
   bool _checkingIp = false;
@@ -197,7 +311,6 @@ class _CyberHomePageState extends State<CyberHomePage> {
 
   bool get _isConnected => _status.state.toUpperCase() == 'CONNECTED';
   bool get _isFa => widget.lang == 'fa';
-
   String _tr(String en, String fa) => _isFa ? fa : en;
 
   List<int> get _visibleIndices {
@@ -225,7 +338,7 @@ class _CyberHomePageState extends State<CyberHomePage> {
     if (_isConnected) {
       await _v2ray.stopV2Ray();
       setState(() {
-        _countryText = 'COUNTRY: Not Connected';
+        _countryText = 'Not Connected';
         _cleanPct = null;
         _livePing = null;
       });
@@ -245,7 +358,7 @@ class _CyberHomePageState extends State<CyberHomePage> {
       if (await _v2ray.requestPermission()) {
         setState(() {
           _selectedIndex = idx;
-          _countryText = 'COUNTRY: Detecting...';
+          _countryText = 'Detecting...';
         });
         await _v2ray.startV2Ray(
           remark: srv.name,
@@ -305,7 +418,7 @@ class _CyberHomePageState extends State<CyberHomePage> {
         score = score.clamp(10, 100);
         if (mounted) {
           setState(() {
-            _countryText = 'COUNTRY: $country ($code) · $ip';
+            _countryText = '$country ($code)';
             _cleanPct = score;
           });
         }
@@ -360,7 +473,7 @@ class _CyberHomePageState extends State<CyberHomePage> {
     try {
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
       final req = await client.getUrl(Uri.parse(url));
-      req.headers.set('User-Agent', 'v2ray-cyber-core/2.6');
+      req.headers.set('User-Agent', 'v2ray-cyber-core/2.7');
       final resp = await req.close();
       final raw = (await resp.transform(utf8.decoder).join()).trim();
       String decoded = raw;
@@ -517,8 +630,8 @@ class _CyberHomePageState extends State<CyberHomePage> {
                 value: t,
                 decoration: InputDecoration(labelText: _tr('Theme', 'تم')),
                 items: const [
-                  DropdownMenuItem(value: 'dark', child: Text('Dark (Cyber)')),
-                  DropdownMenuItem(value: 'light', child: Text('Light')),
+                  DropdownMenuItem(value: 'dark', child: Text('Dark (Liquid Glass)')),
+                  DropdownMenuItem(value: 'light', child: Text('Light (Liquid Glass)')),
                   DropdownMenuItem(value: 'system', child: Text('System')),
                 ],
                 onChanged: (v) => setD(() => t = v ?? 'dark'),
@@ -564,38 +677,43 @@ class _CyberHomePageState extends State<CyberHomePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Widget _badge(String text, Color border, Color fg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: border.withValues(alpha: 0.14),
-        border: Border.all(color: border, width: 1.3),
-        borderRadius: BorderRadius.circular(9),
+  Widget _glassTile(String label, String value, IconData icon, Color accent, {VoidCallback? onTap}) {
+    return LiquidGlass(
+      radius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      tint: accent.withValues(alpha: 0.12),
+      borderColor: accent.withValues(alpha: 0.45),
+      activeGlowColor: accent,
+      onTap: onTap ?? () {},
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: TextStyle(fontSize: 10, color: accent, fontWeight: FontWeight.w700)),
+                Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+              ],
+            ),
+          ),
+        ],
       ),
-      child: Text(text, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 12)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final vis = _visibleIndices;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final cleanColor = _cleanPct == null
-        ? const Color(0xFF14B8A6)
-        : (_cleanPct! >= 80 ? const Color(0xFF10B981) : (_cleanPct! >= 50 ? const Color(0xFFF59E0B) : const Color(0xFFF43F5E)));
+        ? const Color(0xFF2DD4BF)
+        : (_cleanPct! >= 80 ? const Color(0xFF34D399) : (_cleanPct! >= 50 ? const Color(0xFFFBBF24) : const Color(0xFFFB7185)));
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('V2RAY // CYBER CORE', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF22D3EE))),
-        actions: [
-          DropdownButton<String>(
-            value: _activeGroup,
-            underline: const SizedBox(),
-            items: ['All', ..._groups].map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
-            onChanged: (v) => setState(() => _activeGroup = v ?? 'All'),
-          ),
-          IconButton(icon: const Icon(Icons.settings), onPressed: _showSettingsDialog),
-        ],
-      ),
+      extendBodyBehindAppBar: true,
       drawer: Drawer(
         child: SafeArea(
           child: ListView(
@@ -685,80 +803,210 @@ class _CyberHomePageState extends State<CyberHomePage> {
           ),
         ),
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _badge('TIME: ${_status.duration}', const Color(0xFF8B5CF6), const Color(0xFFC4B5FD)),
-                _badge('USED: UP ${_formatBytes(_status.upload)} | DN ${_formatBytes(_status.download)}', const Color(0xFF0EA5E9), const Color(0xFF7DD3FC)),
-                _badge('SPEED: ${_formatBytes(_status.uploadSpeed)}/s | ${_formatBytes(_status.downloadSpeed)}/s', const Color(0xFF10B981), const Color(0xFF6EE7B7)),
-                _badge(_countryText, const Color(0xFF6366F1), const Color(0xFF93C5FD)),
-                _badge('CLEAN: ${_cleanPct == null ? '--' : '$_cleanPct%'}', cleanColor, cleanColor),
-                _badge('PING: ${_livePing == null ? '--' : '$_livePing ms'}', const Color(0xFF06B6D4), const Color(0xFF22D3EE)),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: _isConnected ? const Color(0xFFF43F5E) : const Color(0xFF10B981),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: () => _toggleConnect(),
-                child: Text(
-                  _isConnected ? _tr('DISCONNECT', 'قطع اتصال') : _tr('CONNECT', 'اتصال'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
-                ),
+          // Ambient Aurora Mesh Background for Liquid Glass Refraction
+          Positioned(
+            top: -80,
+            left: -60,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  const Color(0xFF06B6D4).withValues(alpha: isDark ? 0.35 : 0.45),
+                  Colors.transparent,
+                ]),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: ListView.builder(
-              itemCount: vis.length,
-              itemBuilder: (ctx, pos) {
-                final idx = vis[pos];
-                final s = _servers[idx];
-                final isSel = _selectedIndex == idx;
-                return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: isSel ? const Color(0xFF22D3EE) : Colors.transparent, width: 1.5),
-                  ),
-                  child: ListTile(
-                    onTap: () => setState(() => _selectedIndex = idx),
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFF16324A),
-                      child: Text(s.protocol.toUpperCase().substring(0, s.protocol.length >= 2 ? 2 : 1), style: const TextStyle(fontSize: 11, color: Color(0xFF22D3EE))),
-                    ),
-                    title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${s.protocol.toUpperCase()} · ${s.group}'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+          Positioned(
+            top: 140,
+            right: -70,
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  const Color(0xFF8B5CF6).withValues(alpha: isDark ? 0.32 : 0.35),
+                  Colors.transparent,
+                ]),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -60,
+            left: 40,
+            child: Container(
+              width: 250,
+              height: 250,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  const Color(0xFF10B981).withValues(alpha: isDark ? 0.25 : 0.30),
+                  Colors.transparent,
+                ]),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                // Floating Liquid Glass Top Bar
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: LiquidGlass(
+                    radius: 26,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Row(
                       children: [
-                        if (s.pingMs != null)
-                          Text(
-                            s.pingMs! < 0 ? '-1' : '${s.pingMs} ms',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: s.pingMs! < 0 ? const Color(0xFFF43F5E) : (s.pingMs! < 170 ? const Color(0xFF10B981) : const Color(0xFFF59E0B)),
-                            ),
+                        Builder(
+                          builder: (ctx) => IconButton(
+                            icon: const Icon(Icons.menu),
+                            onPressed: () => Scaffold.of(ctx).openDrawer(),
                           ),
-                        IconButton(icon: const Icon(Icons.qr_code), onPressed: () => _showQr(s)),
+                        ),
+                        const Text(
+                          'V2RAY CYBER',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFF22D3EE)),
+                        ),
+                        const Spacer(),
+                        DropdownButton<String>(
+                          value: _activeGroup,
+                          underline: const SizedBox(),
+                          items: ['All', ..._groups].map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
+                          onChanged: (v) => setState(() => _activeGroup = v ?? 'All'),
+                        ),
+                        IconButton(icon: const Icon(Icons.settings), onPressed: _showSettingsDialog),
                       ],
                     ),
                   ),
-                );
-              },
+                ),
+
+                // Liquid Glass Circular Power Button
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: LiquidGlass(
+                    radius: 80,
+                    pressScale: 0.90,
+                    onTap: () => _toggleConnect(),
+                    padding: const EdgeInsets.all(14),
+                    tint: (_isConnected ? const Color(0xFFF43F5E) : const Color(0xFF10B981)).withValues(alpha: 0.22),
+                    borderColor: (_isConnected ? const Color(0xFFFB7185) : const Color(0xFF22D3EE)).withValues(alpha: 0.8),
+                    activeGlowColor: _isConnected ? const Color(0xFFF43F5E) : const Color(0xFF10B981),
+                    child: SizedBox(
+                        width: 112,
+                        height: 112,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.power_settings_new_rounded,
+                              size: 40,
+                              color: _isConnected ? const Color(0xFFFB7185) : const Color(0xFF34D399),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _isConnected ? _tr('DISCONNECT', 'قطع اتصال') : _tr('CONNECT', 'اتصال'),
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                          ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // 2x3 Liquid Glass Telemetry Bento Grid
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: _glassTile('TIME', _status.duration, Icons.timer_outlined, const Color(0xFFA78BFA))),
+                          const SizedBox(width: 8),
+                          Expanded(child: _glassTile('USED', '${_formatBytes(_status.upload)} / ${_formatBytes(_status.download)}', Icons.data_usage_rounded, const Color(0xFF38BDF8))),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: _glassTile('SPEED', '${_formatBytes(_status.downloadSpeed)}/s', Icons.speed_rounded, const Color(0xFF34D399))),
+                          const SizedBox(width: 8),
+                          Expanded(child: _glassTile('COUNTRY', _countryText, Icons.public_rounded, const Color(0xFF818CF8), onTap: _refreshIpAndPing)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: _glassTile('CLEAN', _cleanPct == null ? '--%' : '$_cleanPct%', Icons.verified_user_outlined, cleanColor, onTap: _refreshIpAndPing)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _glassTile('PING', _livePing == null ? '-- ms' : '$_livePing ms', Icons.network_ping_rounded, const Color(0xFF22D3EE), onTap: _refreshIpAndPing)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Server List in Translucent Liquid Glass Cards
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    itemCount: vis.length,
+                    itemBuilder: (ctx, pos) {
+                      final idx = vis[pos];
+                      final s = _servers[idx];
+                      final isSel = _selectedIndex == idx;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: LiquidGlass(
+                          radius: 18,
+                          pressScale: 0.96,
+                          onTap: () => setState(() => _selectedIndex = idx),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          borderColor: isSel ? const Color(0xFF22D3EE) : null,
+                          activeGlowColor: const Color(0xFF22D3EE),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: const Color(0xFF22D3EE).withValues(alpha: 0.18),
+                                  child: Text(
+                                    s.protocol.toUpperCase().substring(0, s.protocol.length >= 2 ? 2 : 1),
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF22D3EE)),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      Text('${s.protocol.toUpperCase()} · ${s.group}', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+                                    ],
+                                  ),
+                                ),
+                                if (s.pingMs != null)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                                    child: Text(
+                                      s.pingMs! < 0 ? '-1' : '${s.pingMs} ms',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: s.pingMs! < 0 ? const Color(0xFFF43F5E) : (s.pingMs! < 170 ? const Color(0xFF34D399) : const Color(0xFFFBBF24)),
+                                      ),
+                                    ),
+                                  ),
+                                IconButton(icon: const Icon(Icons.qr_code_2_rounded), onPressed: () => _showQr(s)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],
